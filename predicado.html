@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evaluador Avanzado del Predicado</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --primary-color: #9b59b6;
+            --text-color: #2c3e50;
+            --border-color: #bdc3c7;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            touch-action: pan-y; 
+        }
+
+        h1 { margin-bottom: 10px; color: #2c3e50; text-align: center; }
+        p { margin-bottom: 25px; text-align: center; color: #7f8c8d; }
+
+        /* Banco de predicados */
+        #options-bank {
+            background-color: var(--card-bg);
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            width: 90%;
+            max-width: 900px;
+            min-height: 80px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        /* Fichas de predicado */
+        .predicate-card {
+            background-color: #f5eef8;
+            color: #8e44ad;
+            border: 1px solid #d2b4de;
+            padding: 10px 18px;
+            border-radius: 8px;
+            cursor: grab;
+            font-weight: 500;
+            font-size: 0.95em;
+            max-width: 320px;
+            text-align: center;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: none; 
+            transition: all 0.2s;
+        }
+
+        .predicate-card.dragging {
+            opacity: 0.6;
+            transform: scale(1.02);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.15);
+            background-color: #ebdef0 !important;
+            z-index: 999;
+        }
+
+        /* Contenedor del Quiz */
+        #quiz-container {
+            width: 90%;
+            max-width: 900px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .sentence-row {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 15px;
+            font-size: 1.1em;
+        }
+
+        /* Estilo del Sujeto con Tooltip para la definición */
+        .subject-text {
+            font-weight: bold;
+            color: #2c3e50;
+            border-bottom: 2px dotted #3498db;
+            cursor: help;
+            position: relative;
+            padding-bottom: 2px;
+        }
+
+        /* DISEÑO DEL TOOLTIP DE DEFINICIÓN (Al pasar sobre el Sujeto) */
+        .subject-text::after {
+            content: attr(data-definition);
+            position: absolute;
+            bottom: 130%;
+            left: 50%;
+            transform: translateX(-50%) scale(0.8);
+            background-color: #2c3e50;
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 0.75em;
+            font-weight: normal;
+            white-space: normal;
+            width: 220px;
+            text-align: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            transition: all 0.2s ease-in-out;
+        }
+
+        .subject-text::before {
+            content: "";
+            position: absolute;
+            bottom: 110%;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 6px;
+            border-style: solid;
+            border-color: #2c3e50 transparent transparent transparent;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .subject-text:hover::after, .subject-text:hover::before,
+        .subject-text:active::after, .subject-text:active::before {
+            opacity: 1;
+            transform: translateX(-50%) scale(1);
+        }
+
+        /* Espacio de caída */
+        .drop-space {
+            border-bottom: 2px dashed #9b59b6;
+            flex-grow: 1;
+            min-width: 260px;
+            min-height: 45px;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            padding: 2px 10px;
+            transition: background-color 0.2s;
+            border-radius: 4px;
+        }
+
+        .drop-space.hover {
+            background-color: #f4ecf7;
+            border-bottom-style: solid;
+        }
+
+        .drop-space .predicate-card {
+            max-width: 100%;
+            width: 100%;
+            font-size: 0.95em;
+            padding: 6px 12px;
+            border-color: transparent;
+            background-color: transparent;
+            color: #2c3e50;
+        }
+
+        /* Colores de Corrección */
+        .drop-space.correct { border: 2px solid #2ecc71; background-color: #e8f8f5; }
+        .drop-space.incorrect { border: 2px solid #e74c3c; background-color: #fce4d6; }
+
+        .actions { margin-top: 30px; display: flex; gap: 15px; }
+        .btn { border: none; padding: 12px 25px; border-radius: 5px; font-size: 1em; cursor: pointer; font-weight: bold; transition: background-color 0.2s; }
+        .btn-check { background-color: #2ecc71; color: white; }
+        .btn-check:hover { background-color: #27ae60; }
+        .btn-reset { background-color: #34495e; color: white; }
+        .btn-reset:hover { background-color: #2c3e50; }
+    </style>
+</head>
+<body>
+
+    <h1>Evaluador del Predicado Dinámico</h1>
+    <p>Completa las oraciones arrastrando el predicado de acción correcto. Si tienes dudas sobre el sujeto, mantén el cursor sobre él.</p>
+
+    <div id="options-bank" class="drop-zone"></div>
+
+    <div id="quiz-container"></div>
+
+    <div class="actions">
+        <button class="btn btn-check" onclick="verifyPredicates()">Verificar Predicados</button>
+        <button class="btn btn-reset" onclick="generateQuiz()">Nuevas Oraciones</button>
+    </div>
+
+    <script>
+        // Gran base de datos estructurada con Sujeto, Definición (Tooltip) y Frase de Acción (Predicado)
+        const masterDatabase = [
+            // --- COMUNES ---
+            { sujeto: "El parlante", def: "Dispositivo que reproduce sonido.", pred: "retumbó con fuerza durante la fiesta de graduación." },
+            { sujeto: "La goma", def: "Utensilio para borrar trazos de lápiz.", pred: "rodó por el suelo y desapareció detrás del mueble." },
+            { sujeto: "El auto", def: "Vehículo de cuatro ruedas para transporte.", pred: "frenó de golpe justo antes de llegar al cruce peatonal." },
+            { sujeto: "La guitarra", def: "Instrumento musical de seis cuerdas.", pred: "sufrió un fuerte golpe y se desafinó por completo." },
+            { sujeto: "El reloj", def: "Dispositivo para medir el tiempo.", pred: "dejó de funcionar a la medianoche por falta de batería." },
+            { sujeto: "La pelota", def: "Objeto esférico usado en deportes.", pred: "rompió el vidrio del vecino tras un fuerte pelotazo." },
+            { sujeto: "La llave", def: "Herramienta metálica para abrir cerraduras.", pred: "se atascó dentro del candado oxidado del portón." },
+            { sujeto: "El perro", def: "Animal mamífero canino doméstico.", pred: "corrió alegremente tras la mariposa por todo el patio." },
+            { sujeto: "El computador", def: "Máquina electrónica que procesa datos.", pred: "se reinició de imprevisto guardando todo el avance." },
+            { sujeto: "Las tijeras", def: "Herramienta de dos hojas para cortar.", pred: "cortaron con precisión las cartulinas de colores para el mural." },
+
+            // --- ABSTRACTOS ---
+            { sujeto: "La injusticia", def: "Acción contraria a la justicia.", pred: "provocó una gran marcha de protesta en la avenida principal." },
+            { sujeto: "La humildad", def: "Ausencia de orgullo o soberbia.", pred: "conmovió profundamente a todos los asistentes del evento." },
+            { sujeto: "La ansiedad", def: "Estado de gran inquietud o agitación.", pred: "desapareció por completo luego de realizar ejercicios de respiración." },
+            { sujeto: "La libertad", def: "Facultad humana de elegir su conducta.", pred: "exige una gran responsabilidad por parte de los ciudadanos." },
+            { sujeto: "La tristeza", def: "Sentimiento de dolor anímico o pena.", pred: "se transformó en alivio al recibir las buenas noticias." },
+            { sujeto: "La valentía", def: "Valor y fuerza ante el peligro o miedo.", pred: "impulsó al bombero a entrar al edificio en llamas." },
+            { sujeto: "El miedo", def: "Angustia por un peligro real o imaginario.", pred: "paralizó al excursionista cuando escuchó ruidos extraños." },
+            { sujeto: "La alegría", def: "Sentimiento grato de viva satisfacción.", pred: "llenó la sala de clases cuando anunciaron las vacaciones." },
+            { sujeto: "La paciencia", def: "Capacidad de soportar algo sin alterarse.", pred: "ayudó al fotógrafo a conseguir la toma perfecta del ave." },
+            { sujeto: "La sabiduría", def: "Conocimiento profundo de las cosas.", pred: "guio cada una de las sabias decisiones del anciano." },
+
+            // --- COLECTIVOS ---
+            { sujeto: "La arboleda", def: "Terreno poblado de muchos árboles.", pred: "sirvió de refugio para las aves durante la tormenta." },
+            { sujeto: "La jauría", def: "Grupo de perros o lobos que cazan.", pred: "aulló ferozmente bajo la luz de la luna llena." },
+            { sujeto: "La piara", def: "Grupo de cerdos que van juntos.", pred: "buscó alimento desesperadamente entre el barro del corral." },
+            { sujeto: "El enjambre", def: "Grupo numeroso de abejas o insectos.", pred: "construyó un enorme panal en la rama más alta del manzano." },
+            { sujeto: "La constelación", def: "Conjunto de estrellas agrupadas en el cielo.", pred: "brilló con especial nitidez gracias al despejado cielo invernal." },
+            { sujeto: "El cardumen", def: "Conjunto numeroso de peces.", pred: "cambió de dirección rápidamente para esquivar al tiburón." },
+            { sujeto: "El rebaño", def: "Conjunto de ovejas o cabras.", pred: "caminó lentamente hacia la cima de la colina guiado por el pastor." },
+            { sujeto: "La bandada", def: "Grupo numeroso de aves que vuelan juntas.", pred: "migró hacia el norte buscando climas más cálidos." },
+            { sujeto: "El ejército", def: "Conjunto de fuerzas militares de un país.", pred: "desplegó sus campamentos a lo largo de la frontera." },
+            { sujeto: "La orquesta", def: "Grupo de músicos con instrumentos variados.", pred: "recibió una ovación de pie tras interpretar la sinfonía." },
+
+            // --- PROPIOS ---
+            { sujeto: "Damián", def: "Nombre propio masculino de origen griego.", pred: "ganó la medalla de oro en el torneo regional de ajedrez." },
+            { sujeto: "China", def: "Nación soberana ubicada en el este de Asia.", pred: "lanzó con éxito un nuevo satélite de exploración espacial." },
+            { sujeto: "Chiguayante", def: "Comuna urbana ubicada en Concepción, Chile.", pred: "inauguró un hermoso parque recreativo al borde del río." },
+            { sujeto: "Santiago", def: "Ciudad capital de la República de Chile.", pred: "sufrió una gran congestión vehicular debido a los trabajos viales." },
+            { sujeto: "España", def: "País europeo ubicado en la península ibérica.", pred: "destacó mundialmente por sus impresionantes avances artísticos." },
+            { sujeto: "Mateo", def: "Nombre propio masculino de origen hebreo.", pred: "adoptó un pequeño cachorrito callejero este fin de semana." },
+            { sujeto: "Valentina", def: "Nombre propio femenino de origen latín.", pred: "escribió un emotivo poema para celebrar el aniversario escolar." },
+            { sujeto: "Chile", def: "País largo y angosto de América del Sur.", pred: "exporta una enorme cantidad de frutas frescas a todo el mundo." },
+            { sujeto: "El Amazonas", def: "Río y bosque tropical de América del Sur.", pred: "alberga la mayor biodiversidad de especies del planeta." },
+            { sujeto: "Roma", def: "Capital de Italia, centro del antiguo imperio.", pred: "atrae a millones de turistas interesados en sus ruinas históricas." }
+        ];
+
+        let activeElement = null;
+
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function generateQuiz() {
+            const bank = document.getElementById('options-bank');
+            const container = document.getElementById('quiz-container');
+            
+            bank.innerHTML = '';
+            container.innerHTML = '';
+
+            // Seleccionar 5 ejercicios aleatorios
+            let shuffledDb = shuffle([...masterDatabase]);
+            let selectedExercises = shuffledDb.slice(0, 5);
+
+            let predicatesPool = [];
+
+            // Renderizar las filas de oraciones vacías
+            selectedExercises.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'sentence-row';
+                
+                // Sujeto interactivo con atributo para el tooltip explicativo
+                const subjectSpan = document.createElement('span');
+                subjectSpan.className = 'subject-text';
+                subjectSpan.textContent = item.sujeto;
+                subjectSpan.setAttribute('data-definition', item.def);
+
+                // Zona de caída para el predicado
+                const dropSpace = document.createElement('div');
+                dropSpace.className = 'drop-space drop-zone';
+                dropSpace.id = `target-${index}`;
+                dropSpace.setAttribute('data-correct', item.pred); // Guardamos la solución
+
+                row.appendChild(subjectSpan);
+                row.appendChild(dropSpace);
+                container.appendChild(row);
+
+                predicatesPool.push(item.pred);
+            });
+
+            // Mezclar el banco de predicados
+            shuffle(predicatesPool);
+
+            // Renderizar las tarjetas en el banco
+            predicatesPool.forEach((predText, idx) => {
+                const card = document.createElement('div');
+                card.className = 'predicate-card';
+                card.draggable = true;
+                card.id = `pred-${idx}`;
+                card.textContent = predText;
+
+                // Soporte Mouse (Escritorio)
+                card.addEventListener('dragstart', () => card.classList.add('dragging'));
+                card.addEventListener('dragend', () => card.classList.remove('dragging'));
+
+                // Soporte Táctil (Móviles / Tablets)
+                card.addEventListener('touchstart', (e) => {
+                    activeElement = card;
+                    card.classList.add('dragging');
+                }, { passive: true });
+
+                card.addEventListener('touchmove', (e) => {
+                    if (!activeElement) return;
+                    const touch = e.touches[0];
+                    activeElement.style.position = 'fixed';
+                    activeElement.style.left = (touch.clientX - activeElement.offsetWidth / 2) + 'px';
+                    activeElement.style.top = (touch.clientY - activeElement.offsetHeight / 2) + 'px';
+                });
+
+                card.addEventListener('touchend', (e) => {
+                    if (!activeElement) return;
+                    card.classList.remove('dragging');
+                    activeElement.style.position = '';
+                    activeElement.style.left = '';
+                    activeElement.style.top = '';
+
+                    const touch = e.changedTouches[0];
+                    const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+                    
+                    if (dropTarget) {
+                        const zone = dropTarget.closest('.drop-zone');
+                        if (zone) {
+                            if (zone.classList.contains('drop-space') && zone.children.length > 0) {
+                                document.getElementById('options-bank').appendChild(activeElement);
+                            } else {
+                                zone.appendChild(activeElement);
+                            }
+                            const parentSpace = activeElement.parentElement;
+                            if (parentSpace) parentSpace.classList.remove('correct', 'incorrect');
+                        }
+                    }
+                    activeElement = null;
+                });
+
+                bank.appendChild(card);
+            });
+
+            setupDropZones();
+        }
+
+        function setupDropZones() {
+            const dropZones = document.querySelectorAll('.drop-zone');
+            dropZones.forEach(zone => {
+                zone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    zone.classList.add('hover');
+                });
+
+                zone.addEventListener('dragleave', () => zone.classList.remove('hover'));
+
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('hover');
+                    const draggingCard = document.querySelector('.dragging');
+                    if (draggingCard) {
+                        if (zone.classList.contains('drop-space') && zone.children.length > 0) {
+                            return; 
+                        }
+                        zone.appendChild(draggingCard);
+                        zone.classList.remove('correct', 'incorrect');
+                    }
+                });
+            });
+        }
+
+        function verifyPredicates() {
+            const spaces = document.querySelectorAll('.drop-space');
+            spaces.forEach(space => {
+                if (space.children.length === 0) {
+                    space.classList.remove('correct', 'incorrect');
+                    return;
+                }
+
+                const placedCard = space.children[0];
+                const placedText = placedCard.textContent.trim();
+                const correctText = space.getAttribute('data-correct').trim();
+
+                if (placedText === correctText) {
+                    space.classList.add('correct');
+                    space.classList.remove('incorrect');
+                } else {
+                    space.classList.add('incorrect');
+                    space.classList.remove('correct');
+                }
+            });
+        }
+
+        window.onload = generateQuiz;
+    </script>
+</body>
+</html>
